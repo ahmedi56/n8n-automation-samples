@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contact us (n8n test form)</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 420px; margin: 40px auto; padding: 0 16px; }
+  label { display: block; margin-top: 12px; font-weight: 600; }
+  input, textarea { width: 100%; padding: 8px; margin-top: 4px; box-sizing: border-box; }
+  button { margin-top: 16px; padding: 10px 18px; }
+  #result { margin-top: 16px; }
+</style>
+</head>
+<body>
+<h1>Contact us</h1>
+<!-- Replace the URL below with the Production URL from your n8n Webhook node -->
+<form id="lead-form" data-webhook="https://YOUR-N8N-DOMAIN/webhook/lead-intake">
+  <label>Name <input name="name" required></label>
+  <label>Email <input name="email" type="email" required></label>
+  <label>Phone <input name="phone"></label>
+  <label>Message <textarea name="message" rows="4" required></textarea></label>
+  <input type="hidden" name="source" value="test-form">
+  <button type="submit">Send</button>
+</form>
+<p id="result"></p>
+<script>
+  document.getElementById('lead-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const form = e.target;
+    const out = document.getElementById('result');
+    try {
+      const res = await fetch(form.dataset.webhook, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(Object.fromEntries(new FormData(form)))
+      });
+      const data = await res.json();
+      out.textContent = data.message;
+      if (data.ok) form.reset();
+    } catch (err) {
+      out.textContent = 'Could not reach the server. Check the webhook URL.';
+    }
+  });
+</script>
+</body>
+</html>

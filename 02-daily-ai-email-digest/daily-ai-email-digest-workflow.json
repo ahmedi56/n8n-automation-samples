@@ -1,0 +1,260 @@
+{
+  "name": "Daily AI email digest to Telegram",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Daily AI email digest to Telegram\nEvery morning at 08:00 it reads the last 24h of Gmail, asks OpenAI for a prioritised summary and sends it to Telegram.\nSet credentials for Gmail, OpenAI and Telegram, replace `YOUR_TELEGRAM_CHAT_ID` and `DIGEST_LANGUAGE` (e.g. Arabic), then activate.",
+        "height": 220,
+        "width": 560
+      },
+      "id": "4862d250-326b-4cdb-9988-06dab9d94795",
+      "name": "About this workflow",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -300
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "bed4dc74-f119-4d8f-9ebc-48a8b28e9913",
+      "name": "Every day at 08:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "returnAll": false,
+        "limit": 50,
+        "filters": {
+          "q": "newer_than:1d -in:sent -in:chats"
+        }
+      },
+      "id": "97c30aff-cd18-43ef-9ec4-51e23832aa39",
+      "name": "Get last 24h emails",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        220,
+        0
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "REPLACE_WITH_YOUR_CREDENTIAL",
+          "name": "Gmail account"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Turns all fetched emails into one text block for the AI.\nconst emails = $input.all()\n  .map(i => i.json)\n  .filter(e => e && e.id);\n\nconst lines = emails.slice(0, 50).map((e, n) => {\n  const from = e.From || e.from || '';\n  const subject = e.Subject || e.subject || '(no subject)';\n  const snippet = (e.snippet || '').replace(/\\s+/g, ' ').slice(0, 300);\n  return `${n + 1}. From: ${from}\\n   Subject: ${subject}\\n   Preview: ${snippet}`;\n});\n\nreturn [{ json: { count: emails.length, emails_text: lines.join('\\n\\n') } }];\n"
+      },
+      "id": "30dc9f4b-86ec-4f99-9041-387a0f97c668",
+      "name": "Build digest input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "e7b96b97-d186-4b2b-b75d-100f45695e27",
+              "leftValue": "={{ $json.count }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "d93b75a6-4a56-4540-996b-f50f3121e93c",
+      "name": "Any new emails?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "GPT-4O-MINI"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are an assistant for a busy small-business owner. Below are the {{ $json.count }} emails received in the last 24 hours.\n\nWrite a short morning digest in plain text (no Markdown), under 2,500 characters:\n1. URGENT: emails that need a reply today (customers, payments, deadlines), one line each.\n2. TO DO SOON: everything else that needs action, one line each.\n3. FYI: a single line counting newsletters, notifications and promotions.\nWrite in DIGEST_LANGUAGE. Never invent details that are not in the emails.\n\nEmails:\n{{ $json.emails_text }}"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "694e0337-409c-4807-92a9-20e44a11e3e9",
+      "name": "Summarize with AI",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        900,
+        -100
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "REPLACE_WITH_YOUR_CREDENTIAL",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=Morning inbox digest ({{ $('Build digest input').item.json.count }} emails)\n\n{{ $json.message.content.slice(0, 3900) }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "cf79575b-2701-4b08-9529-19b393dc374b",
+      "name": "Send digest to Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1140,
+        -100
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_WITH_YOUR_CREDENTIAL",
+          "name": "Telegram bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "Morning inbox digest: no new emails in the last 24 hours.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "f0c7185d-be39-45cb-afff-30be1b769e00",
+      "name": "Send 'inbox quiet'",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        900,
+        140
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_WITH_YOUR_CREDENTIAL",
+          "name": "Telegram bot"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every day at 08:00": {
+      "main": [
+        [
+          {
+            "node": "Get last 24h emails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get last 24h emails": {
+      "main": [
+        [
+          {
+            "node": "Build digest input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build digest input": {
+      "main": [
+        [
+          {
+            "node": "Any new emails?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any new emails?": {
+      "main": [
+        [
+          {
+            "node": "Summarize with AI",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send 'inbox quiet'",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summarize with AI": {
+      "main": [
+        [
+          {
+            "node": "Send digest to Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": []
+}
